@@ -236,7 +236,7 @@ steps:
             exit 1
           fi
 
-          # Sukses: Bersihkan backup, tag candidate, dan sampah build secara aman (Smart Cleanup)
+          # Sukses: Bersihkan backup + tag candidate + sampah build (Smart Cleanup)
           docker rm -f "$APP_NAME-backup" >/dev/null 2>&1 || true
           docker rmi "$APP_NAME:candidate" >/dev/null 2>&1 || true
           docker container prune -f >/dev/null 2>&1 || true
