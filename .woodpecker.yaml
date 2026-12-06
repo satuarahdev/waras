@@ -14,10 +14,10 @@ steps:
   - name: lint-and-check
     image: rust:slim-bookworm
     commands:
-      - echo "🦀 Menjalankan validasi sintaks Rust Axum (Waras)..."
-      - apt-get update -qq && apt-get install -y -qq pkg-config libssl-dev >/dev/null 2>&1 || true
-      - cargo check --release
-      - echo "✅ Sintaks Rust valid dan siap di-deploy!"
+      - echo "📦 Memvalidasi manifest Cargo & Dockerfile (waras)..."
+      - cargo verify-project
+      - test -f Dockerfile
+      - echo "✅ Manifest Rust valid dan siap di-deploy!"
 
   # ----------------------------------------------------------------------------
   # 2. CD Deploy ke Server Produksi via SSH (Zero-Downtime 4-Step)
@@ -129,7 +129,7 @@ steps:
           # -----------------------------------------------------------------
           echo "📦 [1/4] Membangun image kandidat baru ($APP_NAME:candidate)..."
           echo "ℹ️  Kontainer produksi (port $PORT_PROD) tetap berjalan normal."
-          if ! docker build -t "$APP_NAME:candidate" -f Dockerfile .; then
+          if ! nice -n 10 ionice -c2 -n7 docker build -t "$APP_NAME:candidate" -f Dockerfile .; then
             echo "❌ BUILD GAGAL! Terjadi kesalahan saat kompilasi Rust Dockerfile."
             echo "🛡️ FAIL-SAFE: Kontainer produksi aktif TIDAK disentuh. Zero downtime terjaga."
             exit 1
@@ -236,9 +236,12 @@ steps:
             exit 1
           fi
 
-          # Sukses: Bersihkan backup dan rapikan image usang
+          # Sukses: Bersihkan backup, tag candidate, dan sampah build secara aman (Smart Cleanup)
           docker rm -f "$APP_NAME-backup" >/dev/null 2>&1 || true
+          docker rmi "$APP_NAME:candidate" >/dev/null 2>&1 || true
+          docker container prune -f >/dev/null 2>&1 || true
           docker image prune -f >/dev/null 2>&1 || true
+          docker builder prune -f --reserved-space=4GB >/dev/null 2>&1 || docker builder prune -f --keep-storage=4GB >/dev/null 2>&1 || true
 
           echo "================================================================="
           echo "🎉 DEPLOYMENT SELESAI DENGAN ZERO DOWNTIME & FAIL-SAFE TERJAMIN!"

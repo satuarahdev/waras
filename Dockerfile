@@ -1,4 +1,6 @@
 FROM rust:slim-bookworm AS builder
+ENV CARGO_BUILD_JOBS=2
+ENV CARGO_INCREMENTAL=0
 
 # Install dependencies required for openssl/rustls
 RUN apt-get update && apt-get install -y pkg-config libssl-dev && rm -rf /var/lib/apt/lists/*
