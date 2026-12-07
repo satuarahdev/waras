@@ -247,3 +247,44 @@ steps:
           echo "🎉 DEPLOYMENT SELESAI DENGAN ZERO DOWNTIME & FAIL-SAFE TERJAMIN!"
           echo "🌐 Layanan: $APP_NAME (Port $PORT_PROD)"
           echo "================================================================="
+
+  # ----------------------------------------------------------------------------
+  # Notifikasi Telegram (sukses/gagal)
+  # ----------------------------------------------------------------------------
+  - name: notify-telegram
+    image: alpine:3.20
+    when:
+      status: [success, failure]
+    failure: ignore
+    environment:
+      TELEGRAM_BOT_TOKEN:
+        from_secret: telegram_bot_token
+      TELEGRAM_CHAT_ID:
+        from_secret: telegram_chat_id
+      SSH_HOST:
+        from_secret: ssh_host
+      SSH_USER:
+        from_secret: ssh_user
+      SSH_PASSWORD:
+        from_secret: ssh_password
+      APP_LABEL: "Waras - WhatsApp Bot"
+      VERSION_KIND: "cargo"
+      APP_CONTAINER: "waras"
+      APP_PORT: "25335"
+      APP_HEALTH_PATH: "/healthz"
+    commands:
+      - |
+        set -e
+        apk add --no-cache curl openssh-client sshpass >/dev/null 2>&1 || true
+        if [ ! -f scripts/ci-notify-telegram.sh ]; then
+          LINK="$CI_PIPELINE_URL"
+          [ -n "$LINK" ] || LINK="https://woodpecker.satuarah.id/repos/$CI_REPO_ID/pipeline/$CI_PIPELINE_NUMBER"
+          MSG="❌ <b>$APP_LABEL</b> — pipeline gagal sebelum source siap (clone/checkout). Link: $LINK"
+          curl -sS --max-time 20 -X POST "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/sendMessage" \
+            --data-urlencode "chat_id=$TELEGRAM_CHAT_ID" \
+            --data-urlencode "parse_mode=HTML" \
+            --data-urlencode "disable_web_page_preview=true" \
+            --data-urlencode "text=$MSG" >/dev/null 2>&1 || true
+          exit 0
+        fi
+        sh scripts/ci-notify-telegram.sh
